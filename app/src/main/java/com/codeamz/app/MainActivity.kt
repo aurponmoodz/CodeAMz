@@ -121,6 +121,8 @@ fun CodeAMzApp() {
     var promptText by remember { mutableStateOf("") }
     var isTerminalMode by remember { mutableStateOf(false) }
     var showStorageDialog by remember { mutableStateOf(false) }
+    var showAccountsSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var currentDir by remember { mutableStateOf(Environment.getExternalStorageDirectory()) }
     var storageGranted by remember { mutableStateOf(hasAllFilesAccess()) }
 
@@ -186,12 +188,10 @@ fun CodeAMzApp() {
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
-                        openCustomTabLogin(context, "https://accounts.google.com")
-                    }) {
+                    IconButton(onClick = { showAccountsSheet = true }) {
                         Icon(
                             Icons.Default.AccountCircle,
-                            contentDescription = "Google Sign-In",
+                            contentDescription = "Accounts",
                             tint = Color.White
                         )
                     }
@@ -458,6 +458,130 @@ fun CodeAMzApp() {
                     TextButton(onClick = { showStorageDialog = false }) {
                         Text("Done", color = Color(0xFF4CD964))
                     }
+                }
+            }
+        )
+    }
+
+    if (showAccountsSheet) {
+        AlertDialog(
+            onDismissRequest = { showAccountsSheet = false },
+            containerColor = Color(0xFF16161A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE5E5EA),
+            title = { Text("Accounts") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    agents.forEach { agent ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF1F1F25))
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(agent.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    agent.status,
+                                    color = if (agent.isReady) Color(0xFF4CD964) else Color(0xFFAF52DE),
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedAgent = agent
+                                        showAccountsSheet = false
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Switch", fontSize = 12.sp, color = Color(0xFF4CD964))
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        showAccountsSheet = false
+                                        showSettingsSheet = true
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Settings", fontSize = 12.sp, color = Color.White)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        openCustomTabLogin(context, "https://accounts.google.com")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Sign in", fontSize = 12.sp, color = Color(0xFF98989F))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAccountsSheet = false }) {
+                    Text("Close", color = Color(0xFF4CD964))
+                }
+            }
+        )
+    }
+
+    if (showSettingsSheet) {
+        val settingsItems = listOf(
+            "CLI & updates",
+            "Google account",
+            "Saved accounts",
+            "Cloud agents",
+            "Connection & privacy",
+            "Commands & Permissions",
+            "MCP Servers",
+            "Skills",
+            "Plugins"
+        )
+        AlertDialog(
+            onDismissRequest = { showSettingsSheet = false },
+            containerColor = Color(0xFF16161A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE5E5EA),
+            title = { Text("${selectedAgent.name} Settings") },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(settingsItems) { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF1F1F25))
+                                .clickable {
+                                    if (item == "Google account") {
+                                        openCustomTabLogin(context, "https://accounts.google.com")
+                                    } else if (item == "Commands & Permissions") {
+                                        showSettingsSheet = false
+                                        showStorageDialog = true
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(item, color = Color.White, fontSize = 14.sp)
+                            Text("›", color = Color(0xFF8E8E93), fontSize = 16.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettingsSheet = false }) {
+                    Text("Done", color = Color(0xFF4CD964))
                 }
             }
         )
