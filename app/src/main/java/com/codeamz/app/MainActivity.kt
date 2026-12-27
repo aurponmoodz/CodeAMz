@@ -128,7 +128,10 @@ fun CodeAMzApp() {
     val prefs = remember { context.getSharedPreferences("codeamz_prefs", Context.MODE_PRIVATE) }
     var isSignedIn by remember { mutableStateOf(prefs.getBoolean("is_signed_in", false)) }
     var envInstalled by remember { mutableStateOf(bootstrapManager.isInstalled()) }
+    var agyInstalled by remember { mutableStateOf(bootstrapManager.isAgyInstalled()) }
     var installStatus by remember { mutableStateOf<String?>(null) }
+    var permissionMode by remember { mutableStateOf("Turbo") }
+    var thinkingLevel by remember { mutableStateOf("Low") }
 
     val agents = remember(isSignedIn) {
         listOf(
@@ -595,20 +598,27 @@ fun CodeAMzApp() {
                                     if (item == "CLI & updates") {
                                         showSettingsSheet = false
                                         isTerminalMode = true
-                                        if (!envInstalled) {
-                                            terminalLines.add("Starting Linux bootstrap installation...")
-                                            scope.launch {
+                                        scope.launch {
+                                            if (!envInstalled) {
+                                                terminalLines.add("Starting Linux bootstrap installation...")
                                                 val res = bootstrapManager.installBootstrap { status ->
                                                     installStatus = status
                                                     terminalLines.add(status)
                                                 }
                                                 envInstalled = bootstrapManager.isInstalled()
                                                 res.onFailure {
-                                                    terminalLines.add("Install failed: ${it.message}")
+                                                    terminalLines.add("Bootstrap failed: ${it.message}")
+                                                    return@launch
                                                 }
                                             }
-                                        } else {
-                                            terminalLines.add("Linux environment is already installed!")
+                                            if (!agyInstalled) {
+                                                terminalLines.add("Installing official Antigravity CLI (agy)...")
+                                                val agyOut = bootstrapManager.installAgyCli()
+                                                terminalLines.add(agyOut)
+                                                agyInstalled = bootstrapManager.isAgyInstalled()
+                                            } else {
+                                                terminalLines.add("Antigravity CLI (agy) is already installed!")
+                                            }
                                         }
                                     } else if (item == "Google account") {
                                         openCustomTabLogin(context, "https://accounts.google.com")

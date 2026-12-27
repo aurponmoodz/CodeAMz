@@ -126,7 +126,7 @@ class BootstrapManager(private val context: Context) {
                 env["HOME"] = homeDir.absolutePath
                 env["PREFIX"] = prefixDir.absolutePath
                 env["TMPDIR"] = tmpDir.absolutePath
-                env["PATH"] = "${prefixDir.absolutePath}/bin:${env["PATH"] ?: "/system/bin"}"
+                env["PATH"] = "${homeDir.absolutePath}/.local/bin:${prefixDir.absolutePath}/bin:${env["PATH"] ?: "/system/bin"}"
                 env["LD_LIBRARY_PATH"] = "${prefixDir.absolutePath}/lib"
             }
 
@@ -139,9 +139,13 @@ class BootstrapManager(private val context: Context) {
         }
     }
 
-    suspend fun installNodeAndTools(): String {
-        if (!isInstalled()) return "Please install Linux bootstrap first (CLI & updates)."
-        return runInEnv("pkg update -y && pkg install -y nodejs git", homeDir)
+    fun isAgyInstalled(): Boolean {
+        return File(homeDir, ".local/bin/agy").exists()
+    }
+
+    suspend fun installAgyCli(): String {
+        if (!isInstalled()) return "Please install Linux bootstrap first."
+        return runInEnv("pkg install -y curl bash && curl -fsSL https://antigravity.google/cli/install.sh | bash", homeDir)
     }
 
     suspend fun runAgentPrompt(agentId: String, prompt: String, workingDir: File): String {
@@ -149,13 +153,7 @@ class BootstrapManager(private val context: Context) {
             return "Linux environment not installed. Go to Accounts → Settings → CLI & updates first."
         }
         val escaped = prompt.replace("\"", "\\\"")
-        val cmd = when (agentId) {
-            "antigravity" -> "if command -v antigravity >/dev/null 2>&1; then antigravity -p \"$escaped\"; else echo 'Antigravity CLI not found. Install it in Terminal first.'; fi"
-            "claude" -> "if command -v claude >/dev/null 2>&1; then claude -p \"$escaped\"; else echo 'Claude Code CLI not found. Run: npm install -g @anthropic-ai/claude-code'; fi"
-            "opencode" -> "if command -v opencode >/dev/null 2>&1; then opencode run \"$escaped\"; else echo 'OpenCode CLI not found. Install it in Terminal first.'; fi"
-            "codex" -> "if command -v codex >/dev/null 2>&1; then codex \"$escaped\"; else echo 'Codex CLI not found. Run: npm install -g @openai/codex'; fi"
-            else -> "echo 'On-device mode: $escaped'"
-        }
+        val cmd = "if command -v agy >/dev/null 2>&1; then agy -p \"$escaped\"; else echo 'agy CLI not installed. Tap CLI & updates in Settings to install.'; fi"
         return runInEnv(cmd, workingDir)
     }
 }
