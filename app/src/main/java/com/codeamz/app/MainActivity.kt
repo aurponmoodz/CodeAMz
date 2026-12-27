@@ -58,8 +58,26 @@ data class ChatMessage(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleAuthIntent(intent)
         setContent {
             CodeAMzApp()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleAuthIntent(intent)
+    }
+
+    private fun handleAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "codeamz" && data.host == "auth") {
+            val token = data.getQueryParameter("token") ?: data.getQueryParameter("code") ?: "authenticated"
+            getSharedPreferences("codeamz_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString("auth_token", token)
+                .putBoolean("is_signed_in", true)
+                .apply()
         }
     }
 }
@@ -107,12 +125,14 @@ fun CodeAMzApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bootstrapManager = remember { BootstrapManager(context) }
+    val prefs = remember { context.getSharedPreferences("codeamz_prefs", Context.MODE_PRIVATE) }
+    var isSignedIn by remember { mutableStateOf(prefs.getBoolean("is_signed_in", false)) }
     var envInstalled by remember { mutableStateOf(bootstrapManager.isInstalled()) }
     var installStatus by remember { mutableStateOf<String?>(null) }
 
-    val agents = remember {
+    val agents = remember(isSignedIn) {
         listOf(
-            AgentItem("antigravity", "Antigravity", "Ready", true),
+            AgentItem("antigravity", "Antigravity", if (isSignedIn) "Ready" else "Sign in required", isSignedIn),
             AgentItem("claude", "Claude Code", "Sign in required", false),
             AgentItem("opencode", "OpenCode", "Ready", true),
             AgentItem("codex", "Codex", "Ready", true),
