@@ -132,11 +132,7 @@ fun CodeAMzApp() {
 
     val agents = remember(isSignedIn) {
         listOf(
-            AgentItem("antigravity", "Antigravity", if (isSignedIn) "Ready" else "Sign in required", isSignedIn),
-            AgentItem("claude", "Claude Code", "Sign in required", false),
-            AgentItem("opencode", "OpenCode", "Ready", true),
-            AgentItem("codex", "Codex", "Ready", true),
-            AgentItem("ondevice", "On-device", "Local", true)
+            AgentItem("antigravity", "Antigravity", if (isSignedIn) "Ready" else "Sign in required", isSignedIn)
         )
     }
 
@@ -538,11 +534,20 @@ fun CodeAMzApp() {
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        openCustomTabLogin(context, "https://accounts.google.com")
+                                        if (isSignedIn) {
+                                            prefs.edit().putBoolean("is_signed_in", false).remove("auth_token").apply()
+                                            isSignedIn = false
+                                        } else {
+                                            openCustomTabLogin(context, "https://accounts.google.com")
+                                        }
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text("Sign in", fontSize = 12.sp, color = Color(0xFF98989F))
+                                    Text(
+                                        if (isSignedIn) "Sign out" else "Sign in with Google",
+                                        fontSize = 12.sp,
+                                        color = if (isSignedIn) Color(0xFFFF453A) else Color(0xFF4CD964)
+                                    )
                                 }
                             }
                         }
