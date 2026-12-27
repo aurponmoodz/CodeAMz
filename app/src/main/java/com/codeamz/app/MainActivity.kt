@@ -385,13 +385,14 @@ fun CodeAMzApp() {
                                 }
                             } else {
                                 messages.add(ChatMessage("You", input, true))
-                                messages.add(
-                                    ChatMessage(
-                                        selectedAgent.name,
-                                        "Received in ${currentDir.name}: \"$input\"\n(Connect API/OAuth to execute live agent tasks.)",
-                                        false
+                                scope.launch {
+                                    val reply = bootstrapManager.runAgentPrompt(
+                                        selectedAgent.id,
+                                        input,
+                                        currentDir
                                     )
-                                )
+                                    messages.add(ChatMessage(selectedAgent.name, reply, false))
+                                }
                             }
                         }
                     }
