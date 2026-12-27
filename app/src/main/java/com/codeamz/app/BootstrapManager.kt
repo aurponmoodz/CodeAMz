@@ -146,6 +146,8 @@ class BootstrapManager(private val context: Context) {
                 env["TMPDIR"] = tmpDir.absolutePath
                 env["PATH"] = "${homeDir.absolutePath}/.local/bin:${prefixDir.absolutePath}/bin:${env["PATH"] ?: "/system/bin"}"
                 env["LD_LIBRARY_PATH"] = "${prefixDir.absolutePath}/lib"
+                env["CURL_CA_BUNDLE"] = "${prefixDir.absolutePath}/etc/tls/cert.pem"
+                env["SSL_CERT_FILE"] = "${prefixDir.absolutePath}/etc/tls/cert.pem"
             }
 
             val process = pb.start()
