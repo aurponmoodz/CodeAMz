@@ -222,6 +222,10 @@ class BootstrapManager(private val context: Context) {
         }
         val escaped = prompt.replace("\"", "\\\"")
         val cmd = "if command -v agy >/dev/null 2>&1; then agy -p \"$escaped\"; else echo 'agy CLI not installed. Tap CLI & updates in Settings to install.'; fi"
-        return runInEnv(cmd, workingDir)
+        val raw = runInEnv(cmd, workingDir)
+        return raw.lines()
+            .filterNot { it.contains("logging before google.Init") || it.contains("Initialized Android local timezone") }
+            .joinToString("\n")
+            .trim()
     }
 }

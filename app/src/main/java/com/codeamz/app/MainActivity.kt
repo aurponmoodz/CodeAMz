@@ -440,6 +440,10 @@ fun CodeAMzApp() {
                                         input,
                                         currentDir
                                     )
+                                    if (!reply.contains("authentication required", ignoreCase = true) && !reply.contains("not installed", ignoreCase = true)) {
+                                        prefs.edit().putBoolean("is_signed_in", true).apply()
+                                        isSignedIn = true
+                                    }
                                     messages.add(ChatMessage(selectedAgent.name, reply, false))
                                 }
                             }
