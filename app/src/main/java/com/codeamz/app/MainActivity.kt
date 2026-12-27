@@ -106,6 +106,9 @@ suspend fun runShellCommand(command: String, workingDir: File): String = withCon
 fun CodeAMzApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val bootstrapManager = remember { BootstrapManager(context) }
+    var envInstalled by remember { mutableStateOf(bootstrapManager.isInstalled()) }
+    var installStatus by remember { mutableStateOf<String?>(null) }
 
     val agents = remember {
         listOf(
@@ -377,7 +380,7 @@ fun CodeAMzApp() {
                             if (isTerminalMode) {
                                 terminalLines.add("$ $input")
                                 scope.launch {
-                                    val result = runShellCommand(input, currentDir)
+                                    val result = bootstrapManager.runInEnv(input, currentDir)
                                     terminalLines.add(result)
                                 }
                             } else {
@@ -563,7 +566,25 @@ fun CodeAMzApp() {
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF1F1F25))
                                 .clickable {
-                                    if (item == "Google account") {
+                                    if (item == "CLI & updates") {
+                                        showSettingsSheet = false
+                                        isTerminalMode = true
+                                        if (!envInstalled) {
+                                            terminalLines.add("Starting Linux bootstrap installation...")
+                                            scope.launch {
+                                                val res = bootstrapManager.installBootstrap { status ->
+                                                    installStatus = status
+                                                    terminalLines.add(status)
+                                                }
+                                                envInstalled = bootstrapManager.isInstalled()
+                                                res.onFailure {
+                                                    terminalLines.add("Install failed: ${it.message}")
+                                                }
+                                            }
+                                        } else {
+                                            terminalLines.add("Linux environment is already installed!")
+                                        }
+                                    } else if (item == "Google account") {
                                         openCustomTabLogin(context, "https://accounts.google.com")
                                     } else if (item == "Commands & Permissions") {
                                         showSettingsSheet = false
