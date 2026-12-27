@@ -274,6 +274,36 @@ fun CodeAMzApp() {
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            if (!envInstalled || !agyInstalled) {
+                                Button(
+                                    onClick = {
+                                        isTerminalMode = true
+                                        scope.launch {
+                                            if (!envInstalled) {
+                                                terminalLines.add("Starting Linux bootstrap installation...")
+                                                val res = bootstrapManager.installBootstrap { status ->
+                                                    terminalLines.add(status)
+                                                }
+                                                envInstalled = bootstrapManager.isInstalled()
+                                                res.onFailure {
+                                                    terminalLines.add("Bootstrap failed: ${it.message}")
+                                                    return@launch
+                                                }
+                                            }
+                                            if (!agyInstalled) {
+                                                terminalLines.add("Installing official Antigravity CLI (agy)...")
+                                                val agyOut = bootstrapManager.installAgyCli()
+                                                terminalLines.add(agyOut)
+                                                agyInstalled = bootstrapManager.isAgyInstalled()
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CD964)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Install Antigravity CLI (First-Time Setup)", color = Color.Black, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                             agents.forEach { agent ->
                                 val isSelected = agent.id == selectedAgent.id
                                 Row(
@@ -541,7 +571,20 @@ fun CodeAMzApp() {
                                             prefs.edit().putBoolean("is_signed_in", false).remove("auth_token").apply()
                                             isSignedIn = false
                                         } else {
-                                            openCustomTabLogin(context, "https://accounts.google.com")
+                                            showAccountsSheet = false
+                                            isTerminalMode = true
+                                            terminalLines.add("Starting Antigravity Google login...")
+                                            scope.launch {
+                                                bootstrapManager.startAgyLogin(
+                                                    onUrlFound = { url ->
+                                                        terminalLines.add("Opening Google login: $url")
+                                                        openCustomTabLogin(context, url)
+                                                    },
+                                                    onOutput = { line ->
+                                                        terminalLines.add(line)
+                                                    }
+                                                )
+                                            }
                                         }
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)

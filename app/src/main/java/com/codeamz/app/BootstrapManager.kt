@@ -168,6 +168,54 @@ class BootstrapManager(private val context: Context) {
         return runInEnv("curl -fsSL https://antigravity.google/cli/install.sh | bash", homeDir)
     }
 
+    suspend fun startAgyLogin(
+        onUrlFound: (String) -> Unit,
+        onOutput: (String) -> Unit
+    ) = withContext(Dispatchers.IO) {
+        if (!isInstalled() || !isAgyInstalled()) {
+            withContext(Dispatchers.Main) {
+                onOutput("Please install Antigravity CLI first.")
+            }
+            return@withContext
+        }
+        try {
+            val shell = File(prefixDir, "bin/bash").absolutePath
+            val pb = ProcessBuilder(shell, "-c", "agy login || agy")
+                .directory(homeDir)
+                .redirectErrorStream(true)
+            val env = pb.environment()
+            env["HOME"] = homeDir.absolutePath
+            env["PREFIX"] = prefixDir.absolutePath
+            env["TMPDIR"] = tmpDir.absolutePath
+            env["PATH"] = "${homeDir.absolutePath}/.local/bin:${prefixDir.absolutePath}/bin:${env["PATH"] ?: "/system/bin"}"
+            env["LD_LIBRARY_PATH"] = "${prefixDir.absolutePath}/lib"
+            env["CURL_CA_BUNDLE"] = "${prefixDir.absolutePath}/etc/tls/cert.pem"
+            env["SSL_CERT_FILE"] = "${prefixDir.absolutePath}/etc/tls/cert.pem"
+
+            val process = pb.start()
+            val urlRegex = Regex("https://[^\\s]+")
+            var opened = false
+            process.inputStream.bufferedReader().forEachLine { line ->
+                val match = urlRegex.find(line)
+                if (match != null && !opened) {
+                    opened = true
+                    val url = match.value
+                    kotlinx.coroutines.runBlocking(Dispatchers.Main) {
+                        onUrlFound(url)
+                    }
+                }
+                kotlinx.coroutines.runBlocking(Dispatchers.Main) {
+                    onOutput(line)
+                }
+            }
+            process.waitFor()
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                onOutput("Login error: ${e.message}")
+            }
+        }
+    }
+
     suspend fun runAgentPrompt(agentId: String, prompt: String, workingDir: File): String {
         if (!isInstalled()) {
             return "Linux environment not installed. Go to Accounts → Settings → CLI & updates first."
