@@ -1,34 +1,58 @@
 package com.codeamz.app
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 data class AgentItem(
     val id: String,
     val name: String,
     val status: String,
     val isReady: Boolean
+)
+
+data class ChatMessage(
+    val sender: String,
+    val text: String,
+    val isUser: Boolean
 )
 
 class MainActivity : ComponentActivity() {
@@ -40,8 +64,49 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+fun hasAllFilesAccess(): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        true
+    }
+}
+
+fun requestAllFilesAccess(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+        context.startActivity(intent)
+    }
+}
+
+fun openCustomTabLogin(context: Context, url: String) {
+    val customTabsIntent = CustomTabsIntent.Builder()
+        .setShowTitle(true)
+        .build()
+    customTabsIntent.launchUrl(context, Uri.parse(url))
+}
+
+suspend fun runShellCommand(command: String, workingDir: File): String = withContext(Dispatchers.IO) {
+    try {
+        val process = ProcessBuilder("sh", "-c", command)
+            .directory(workingDir)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        val exitCode = process.waitFor()
+        if (output.isBlank()) "Exit code: $exitCode" else output.trimEnd()
+    } catch (e: Exception) {
+        "Error: ${e.message}"
+    }
+}
+
 @Composable
 fun CodeAMzApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val agents = remember {
         listOf(
             AgentItem("antigravity", "Antigravity", "Ready", true),
@@ -54,6 +119,19 @@ fun CodeAMzApp() {
 
     var selectedAgent by remember { mutableStateOf(agents.first()) }
     var promptText by remember { mutableStateOf("") }
+    var isTerminalMode by remember { mutableStateOf(false) }
+    var showStorageDialog by remember { mutableStateOf(false) }
+    var currentDir by remember { mutableStateOf(Environment.getExternalStorageDirectory()) }
+    var storageGranted by remember { mutableStateOf(hasAllFilesAccess()) }
+
+    val messages = remember { mutableStateListOf<ChatMessage>() }
+    val terminalLines = remember {
+        mutableStateListOf(
+            "CodeAMz Terminal v1.0",
+            "Working dir: ${Environment.getExternalStorageDirectory().absolutePath}",
+            "Type any shell command (e.g. ls, pwd, uname -a)..."
+        )
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -73,9 +151,26 @@ fun CodeAMzApp() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {}) {
-                    Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        storageGranted = hasAllFilesAccess()
+                        showStorageDialog = true
+                    }) {
+                        Icon(
+                            Icons.Default.Folder,
+                            contentDescription = "Storage",
+                            tint = if (storageGranted) Color(0xFF4CD964) else Color(0xFFFFCC00)
+                        )
+                    }
+                    IconButton(onClick = { isTerminalMode = !isTerminalMode }) {
+                        Icon(
+                            Icons.Default.Terminal,
+                            contentDescription = "Terminal",
+                            tint = if (isTerminalMode) Color(0xFF4CD964) else Color.White
+                        )
+                    }
                 }
+
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "CodeAMz",
@@ -84,87 +179,159 @@ fun CodeAMzApp() {
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Multi-Agent Hub",
+                        text = if (isTerminalMode) "Terminal • ${currentDir.name}" else selectedAgent.name,
                         color = Color(0xFF8E8E93),
                         fontSize = 12.sp
                     )
                 }
-                IconButton(onClick = {}) {
-                    Icon(Icons.Default.Add, contentDescription = "New Chat", tint = Color.White)
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        openCustomTabLogin(context, "https://accounts.google.com")
+                    }) {
+                        Icon(
+                            Icons.Default.AccountCircle,
+                            contentDescription = "Google Sign-In",
+                            tint = Color.White
+                        )
+                    }
+                    IconButton(onClick = {
+                        messages.clear()
+                    }) {
+                        Icon(Icons.Default.Add, contentDescription = "New Chat", tint = Color.White)
+                    }
                 }
             }
 
-            // Center Content
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Middle Content
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
             ) {
-                Text(
-                    text = "What are we building?",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(bottom = 24.dp)
-                )
+                if (isTerminalMode) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF111115))
+                            .border(1.dp, Color(0xFF26262C), RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(terminalLines) { line ->
+                            Text(
+                                text = line,
+                                color = if (line.startsWith("$ ")) Color(0xFF4CD964) else Color(0xFFE5E5EA),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                } else if (messages.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "What are we building?",
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(bottom = 24.dp)
+                        )
 
-                // Agent Switcher Card
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF16161A))
-                        .border(1.dp, Color(0xFF26262C), RoundedCornerShape(20.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    agents.forEach { agent ->
-                        val isSelected = agent.id == selectedAgent.id
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (isSelected) Color(0xFF222E26) else Color.Transparent
-                                )
-                                .clickable { selectedAgent = agent }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color(0xFF16161A))
+                                .border(1.dp, Color(0xFF26262C), RoundedCornerShape(20.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = agent.name,
-                                    color = Color.White,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                            agents.forEach { agent ->
+                                val isSelected = agent.id == selectedAgent.id
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (isSelected) Color(0xFF222E26) else Color.Transparent
+                                        )
+                                        .clickable { selectedAgent = agent }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (agent.isReady) Color(0xFF34C759)
-                                                else Color(0xFFAF52DE)
+                                    Column {
+                                        Text(
+                                            text = agent.name,
+                                            color = Color.White,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (agent.isReady) Color(0xFF34C759)
+                                                        else Color(0xFFAF52DE)
+                                                    )
                                             )
-                                    )
-                                    Text(
-                                        text = agent.status,
-                                        color = Color(0xFF98989F),
-                                        fontSize = 12.sp
-                                    )
+                                            Text(
+                                                text = agent.status,
+                                                color = Color(0xFF98989F),
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = Color(0xFF4CD964),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                             }
-
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = Color(0xFF4CD964),
-                                    modifier = Modifier.size(20.dp)
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(messages) { msg ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (msg.isUser) Color(0xFF1F2A22) else Color(0xFF16161A)
+                                    )
+                                    .padding(12.dp)
+                            ) {
+                                Text(
+                                    text = msg.sender,
+                                    color = if (msg.isUser) Color(0xFF4CD964) else Color(0xFF8E8E93),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = msg.text,
+                                    color = Color.White,
+                                    fontSize = 14.sp
                                 )
                             }
                         }
@@ -187,7 +354,7 @@ fun CodeAMzApp() {
                     onValueChange = { promptText = it },
                     placeholder = {
                         Text(
-                            text = "Reply to ${selectedAgent.name}...",
+                            text = if (isTerminalMode) "Run shell command..." else "Reply to ${selectedAgent.name}...",
                             color = Color(0xFF7A7A82)
                         )
                     },
@@ -202,7 +369,30 @@ fun CodeAMzApp() {
                     modifier = Modifier.weight(1f),
                     singleLine = true
                 )
-                IconButton(onClick = { promptText = "" }) {
+                IconButton(
+                    onClick = {
+                        val input = promptText.trim()
+                        if (input.isNotEmpty()) {
+                            promptText = ""
+                            if (isTerminalMode) {
+                                terminalLines.add("$ $input")
+                                scope.launch {
+                                    val result = runShellCommand(input, currentDir)
+                                    terminalLines.add(result)
+                                }
+                            } else {
+                                messages.add(ChatMessage("You", input, true))
+                                messages.add(
+                                    ChatMessage(
+                                        selectedAgent.name,
+                                        "Received in ${currentDir.name}: \"$input\"\n(Connect API/OAuth to execute live agent tasks.)",
+                                        false
+                                    )
+                                )
+                            }
+                        }
+                    }
+                ) {
                     Icon(
                         imageVector = Icons.Default.Send,
                         contentDescription = "Send",
@@ -211,5 +401,65 @@ fun CodeAMzApp() {
                 }
             }
         }
+    }
+
+    if (showStorageDialog) {
+        val folders = remember(currentDir, storageGranted) {
+            if (storageGranted) {
+                currentDir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name } ?: emptyList()
+            } else {
+                emptyList()
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showStorageDialog = false },
+            containerColor = Color(0xFF16161A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFE5E5EA),
+            title = { Text("Phone Storage") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Current: ${currentDir.absolutePath}",
+                        fontSize = 12.sp,
+                        color = Color(0xFF8E8E93)
+                    )
+                    if (!storageGranted) {
+                        Text("All Files Access permission is required to browse /sdcard.")
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                            items(folders.take(20)) { dir ->
+                                Text(
+                                    text = "📁 ${dir.name}",
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            currentDir = dir
+                                            showStorageDialog = false
+                                        }
+                                        .padding(vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (!storageGranted) {
+                    TextButton(onClick = {
+                        requestAllFilesAccess(context)
+                        showStorageDialog = false
+                    }) {
+                        Text("Grant Permission", color = Color(0xFF4CD964))
+                    }
+                } else {
+                    TextButton(onClick = { showStorageDialog = false }) {
+                        Text("Done", color = Color(0xFF4CD964))
+                    }
+                }
+            }
+        )
     }
 }
