@@ -106,6 +106,24 @@ class BootstrapManager(private val context: Context) {
                 }
             }
 
+            onProgress("Patching paths for CodeAMz...")
+            val oldPrefix = "/data/data/com.termux/files/usr"
+            val newPrefix = prefixDir.absolutePath
+            listOf("bin", "etc").forEach { dirName ->
+                File(prefixDir, dirName).walkTopDown().forEach { file ->
+                    if (file.isFile && !file.name.endsWith(".so") && file.length() < 512_000) {
+                        try {
+                            val bytes = file.readBytes()
+                            val text = String(bytes, Charsets.UTF_8)
+                            if (text.contains(oldPrefix) && !text.contains('\u0000')) {
+                                file.writeText(text.replace(oldPrefix, newPrefix))
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+
             zipFile.delete()
             onProgress("Bootstrap ready!")
             Result.success(Unit)
@@ -145,7 +163,7 @@ class BootstrapManager(private val context: Context) {
 
     suspend fun installAgyCli(): String {
         if (!isInstalled()) return "Please install Linux bootstrap first."
-        return runInEnv("pkg install -y curl bash && curl -fsSL https://antigravity.google/cli/install.sh | bash", homeDir)
+        return runInEnv("curl -fsSL https://antigravity.google/cli/install.sh | bash", homeDir)
     }
 
     suspend fun runAgentPrompt(agentId: String, prompt: String, workingDir: File): String {
